@@ -2,6 +2,10 @@
 
 A lightweight **local SQLite task board** in Orca's right sidebar. Create, edit, filter, and annotate tasks by area and status — completely offline, with no external services or background scripts.
 
+## Preview
+
+![Task Board for Orca preview](assets/preview.png)
+
 ## Features
 
 - **100% local SQLite storage** via Node's built-in `node:sqlite` (`DatabaseSync`) — schema auto-initializes on first run (`tasks` and `notes` tables).
