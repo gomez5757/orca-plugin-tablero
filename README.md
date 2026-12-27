@@ -1,5 +1,7 @@
 # Task Board for Orca
 
+[English](README.md) · [简体中文](README.zh-CN.md)
+
 A lightweight **local SQLite task board** in Orca's right sidebar. Create, edit, filter, and annotate tasks by area and status — completely offline, with no external services or background scripts.
 
 ## Preview
