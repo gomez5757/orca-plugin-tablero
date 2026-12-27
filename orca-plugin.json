@@ -5,7 +5,7 @@
   "id": "tablero",
   "publisher": "gomez5757",
   "name": "Task Board",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local SQLite task board in Orca's right sidebar with areas, statuses, filtering, and notes per task.",
   "license": "MIT",
   "repository": "https://github.com/gomez5757/orca-plugin-tablero",
@@ -37,6 +37,13 @@
         "description": "Comma-separated list of areas/categories shown when creating and filtering tasks.",
         "type": "string",
         "default": "General,Frontend,Backend,Docs,Ops"
+      },
+      {
+        "key": "language",
+        "title": "Language",
+        "description": "Interface language: auto (default, follows system locale), or one of en, zh-CN, es, ja, ko, pt-BR, de, fr, ru.",
+        "type": "string",
+        "default": "auto"
       }
     ]
   },

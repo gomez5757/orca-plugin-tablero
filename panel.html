@@ -504,17 +504,110 @@
 
 <script>
 (function () {
+  var DEFAULT_SUPPORTED_LOCALES = ['en', 'zh-CN', 'es', 'ja', 'ko', 'pt-BR', 'de', 'fr', 'ru'];
+  var FALLBACK_MESSAGES = {
+    appTitle: 'Task Board',
+    back: 'Back',
+    backAria: 'Back to task list',
+    newTaskBtn: '+ New task',
+    loadingTasks: 'Loading tasks...',
+    localSqlite: 'Local SQLite',
+    sqlitePrefix: 'SQLite: {name}',
+    taskCountOne: '{n} task',
+    taskCountFew: '{n} tasks',
+    taskCountOther: '{n} tasks',
+    errLoadTasks: 'Could not load tasks.',
+    statusOpen: 'Open',
+    statusInProgress: 'In progress',
+    statusWaiting: 'Waiting',
+    statusDone: 'Done',
+    statusAll: 'All',
+    filterOpen: 'Open',
+    filterInProgress: 'In prog',
+    filterWaiting: 'Waiting',
+    filterDone: 'Done',
+    filterAll: 'All',
+    priorityNormal: 'Normal',
+    priorityHigh: 'High',
+    priorityUrgent: 'Urgent',
+    timeNow: 'now',
+    timeMinutesAgo: '{n}m ago',
+    timeHoursAgo: '{n}h ago',
+    timeDaysAgo: '{n}d ago',
+    dueOverdue: 'Overdue: {date}',
+    dueToday: 'Due today',
+    dueTomorrow: 'Due tomorrow',
+    dueDate: 'Due {date}',
+    updatedAgo: 'Updated {time}',
+    searchPlaceholder: 'Search tasks...',
+    searchAria: 'Search tasks',
+    allAreas: 'All areas',
+    filterByAreaAria: 'Filter by area',
+    emptyNoTasks: 'No tasks yet.',
+    emptyNoMatches: 'No tasks match the current filters.',
+    createFirstTaskBtn: '+ Create your first task',
+    noteCountOne: '{n} note',
+    noteCountFew: '{n} notes',
+    noteCountOther: '{n} notes',
+    reopenTask: 'Reopen task',
+    markAsDone: 'Mark as done',
+    reopenAria: 'Reopen: {title}',
+    markDoneAria: 'Mark done: {title}',
+    toastMarkedDone: 'Marked as done.',
+    toastReopened: 'Task reopened.',
+    errUpdateStatus: 'Could not update status.',
+    newTaskTitle: 'New task',
+    editTaskTitle: 'Edit task',
+    fieldTitle: 'Title',
+    titlePlaceholder: 'What needs to get done?',
+    fieldArea: 'Area',
+    areaAria: 'Task area',
+    fieldStatus: 'Status',
+    statusAria: 'Task status',
+    fieldPriority: 'Priority',
+    priorityAria: 'Task priority',
+    fieldDueDate: 'Due date',
+    fieldDescription: 'Description',
+    descriptionPlaceholder: 'Optional details...',
+    createTaskBtn: 'Create task',
+    saveBtn: 'Save',
+    cancelBtn: 'Cancel',
+    toastTaskCreated: 'Task created.',
+    toastTaskUpdated: 'Task updated.',
+    errCreateTask: 'Could not create task.',
+    errUpdateTask: 'Could not update task.',
+    headerTaskId: 'Task #{id}',
+    taskNotFound: 'Task not found.',
+    editBtn: 'Edit',
+    deleteBtn: 'Delete',
+    deleteConfirmPrompt: 'Delete?',
+    confirmBtn: 'Confirm',
+    toastStatusSet: 'Status set to {status}.',
+    toastTaskDeleted: 'Task deleted.',
+    errDeleteTask: 'Could not delete task.',
+    notesTitle: 'Notes',
+    noNotesYet: 'No notes yet for this task.',
+    deleteNoteAria: 'Delete note',
+    notePlaceholder: 'Add a note... (Ctrl+Enter to save)',
+    noteAria: 'Add a note',
+    addNoteBtn: 'Add note',
+    toastNoteAdded: 'Note added.',
+    toastNoteDeleted: 'Note deleted.',
+    errAddNote: 'Could not add note.',
+    errDeleteNote: 'Could not delete note.'
+  };
+
   var STATUS_META = {
-    open: { label: 'Open', color: '#3b82f6' },
-    in_progress: { label: 'In progress', color: '#30a46c' },
-    waiting: { label: 'Waiting', color: '#e2a336' },
-    done: { label: 'Done', color: '#8b8d98' }
+    open: { labelKey: 'statusOpen', filterKey: 'filterOpen', color: '#3b82f6' },
+    in_progress: { labelKey: 'statusInProgress', filterKey: 'filterInProgress', color: '#30a46c' },
+    waiting: { labelKey: 'statusWaiting', filterKey: 'filterWaiting', color: '#e2a336' },
+    done: { labelKey: 'statusDone', filterKey: 'filterDone', color: '#8b8d98' }
   };
   var STATUS_ORDER = ['open', 'in_progress', 'waiting', 'done'];
   var PRIORITY_META = {
-    0: { label: 'Normal', color: '#8b8d98' },
-    1: { label: 'High', color: '#e2a336' },
-    2: { label: 'Urgent', color: '#e5484d' }
+    0: { labelKey: 'priorityNormal', color: '#8b8d98' },
+    1: { labelKey: 'priorityHigh', color: '#e2a336' },
+    2: { labelKey: 'priorityUrgent', color: '#e5484d' }
   };
   var AREA_COLORS = ['#3b82f6', '#30a46c', '#a78bfa', '#f97316', '#14b8a6', '#ec4899', '#e2a336', '#94a3b8'];
 
@@ -535,8 +628,87 @@
     notes: [],
     dbPath: '',
     sqliteAvailable: true,
-    error: ''
+    error: '',
+    languageSetting: 'auto',
+    locale: 'en',
+    supportedLocales: DEFAULT_SUPPORTED_LOCALES,
+    catalog: { en: FALLBACK_MESSAGES }
   };
+
+  function normalizeLocale(raw) {
+    var value = String(raw == null ? '' : raw).trim().replace(/_/g, '-');
+    if (!value || value.toLowerCase() === 'auto') return null;
+    var lower = value.toLowerCase();
+    var list = state.supportedLocales || DEFAULT_SUPPORTED_LOCALES;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].toLowerCase() === lower) return list[i];
+    }
+    if (lower.indexOf('zh') === 0) return 'zh-CN';
+    if (lower.indexOf('pt') === 0) return 'pt-BR';
+    var base = lower.split('-')[0];
+    for (var j = 0; j < list.length; j++) {
+      if (list[j].toLowerCase() === base) return list[j];
+    }
+    return null;
+  }
+
+  function detectBrowserLocale() {
+    var langs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : (navigator.language ? [navigator.language] : []);
+    for (var i = 0; i < langs.length; i++) {
+      var matched = normalizeLocale(langs[i]);
+      if (matched) return matched;
+    }
+    return null;
+  }
+
+  function resolvePanelLocale(setting, workerLocale) {
+    var explicit = normalizeLocale(setting);
+    if (explicit) return explicit;
+    var browser = detectBrowserLocale();
+    if (browser) return browser;
+    var fromWorker = normalizeLocale(workerLocale);
+    if (fromWorker) return fromWorker;
+    return 'en';
+  }
+
+  function t(key, vars) {
+    var dict = (state.catalog && state.catalog[state.locale]) || (state.catalog && state.catalog.en) || FALLBACK_MESSAGES;
+    var template = Object.prototype.hasOwnProperty.call(dict, key)
+      ? dict[key]
+      : (Object.prototype.hasOwnProperty.call(FALLBACK_MESSAGES, key) ? FALLBACK_MESSAGES[key] : key);
+    if (!vars) return template;
+    return String(template).replace(/\{(\w+)\}/g, function (_, name) {
+      return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : '{' + name + '}';
+    });
+  }
+
+  function formatPlural(base, count) {
+    var n = Number(count || 0);
+    var suffix = n === 1 ? 'One' : 'Other';
+    try {
+      var rule = new Intl.PluralRules(state.locale).select(n);
+      if (rule === 'one') suffix = 'One';
+      else if (rule === 'few') suffix = 'Few';
+      else suffix = 'Other';
+    } catch (_) {
+      suffix = n === 1 ? 'One' : 'Other';
+    }
+    return t(base + suffix, { n: n });
+  }
+
+  function applyStaticLabels() {
+    document.documentElement.lang = state.locale;
+    document.title = t('appTitle');
+    var backBtn = $('backBtn');
+    backBtn.textContent = '\u2039 ' + t('back');
+    backBtn.setAttribute('aria-label', t('backAria'));
+    $('newBtn').textContent = t('newTaskBtn');
+  }
+
+  state.locale = resolvePanelLocale('auto', null);
+  applyStaticLabels();
 
   var toastTimer = 0;
   var searchTimer = 0;
@@ -580,14 +752,14 @@
 
   function relativeTime(sec) {
     var diff = Math.max(0, Math.round(Date.now() / 1000 - Number(sec || 0)));
-    if (diff < 60) return 'now';
-    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
-    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
-    return Math.floor(diff / 86400) + 'd ago';
+    if (diff < 60) return t('timeNow');
+    if (diff < 3600) return t('timeMinutesAgo', { n: Math.floor(diff / 60) });
+    if (diff < 86400) return t('timeHoursAgo', { n: Math.floor(diff / 3600) });
+    return t('timeDaysAgo', { n: Math.floor(diff / 86400) });
   }
 
   function formatTimestamp(sec) {
-    return new Date(Number(sec || 0) * 1000).toLocaleString(undefined, {
+    return new Date(Number(sec || 0) * 1000).toLocaleString(state.locale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -606,16 +778,16 @@
     var label;
     var color = '#e2a336';
     if (days < 0) {
-      label = 'Overdue: ' + task.dueDate;
+      label = t('dueOverdue', { date: task.dueDate });
       color = '#e5484d';
     } else if (days === 0) {
-      label = 'Due today';
+      label = t('dueToday');
       color = '#e5484d';
     } else if (days === 1) {
-      label = 'Due tomorrow';
+      label = t('dueTomorrow');
       color = '#e2a336';
     } else {
-      label = 'Due ' + task.dueDate;
+      label = t('dueDate', { date: task.dueDate });
       color = days <= 3 ? '#e2a336' : '#8b8d98';
     }
     return el('span', 'pill', label, color);
@@ -637,19 +809,40 @@
   }
 
   function request(method, payload) {
-    return orca.plugin.request(method, payload || {}, { timeoutMs: 15000 });
+    var data = Object.assign({ locale: state.locale }, payload || {});
+    return orca.plugin.request(method, data, { timeoutMs: 15000 });
   }
 
   function updateFooter() {
     var dbLabel = $('dbLabel');
     if (state.dbPath) {
-      dbLabel.textContent = 'SQLite: ' + fileName(state.dbPath);
+      dbLabel.textContent = t('sqlitePrefix', { name: fileName(state.dbPath) });
       dbLabel.title = state.dbPath;
     } else {
-      dbLabel.textContent = 'Local SQLite';
+      dbLabel.textContent = t('localSqlite');
       dbLabel.title = '';
     }
-    $('totalLabel').textContent = state.counts.all + (state.counts.all === 1 ? ' task' : ' tasks');
+    $('totalLabel').textContent = formatPlural('taskCount', state.counts.all);
+  }
+
+  async function loadConfig() {
+    try {
+      var cfg = await orca.plugin.request('getConfig', {}, { timeoutMs: 15000 });
+      if (!cfg || !cfg.ok) return;
+      if (Array.isArray(cfg.supportedLocales) && cfg.supportedLocales.length) {
+        state.supportedLocales = cfg.supportedLocales;
+      }
+      if (cfg.messages && typeof cfg.messages === 'object') {
+        state.catalog = cfg.messages;
+      }
+      state.languageSetting = cfg.language || 'auto';
+      state.locale = resolvePanelLocale(state.languageSetting, cfg.locale);
+      if (cfg.dbPath) state.dbPath = cfg.dbPath;
+      if (Array.isArray(cfg.areas) && cfg.areas.length) state.areas = cfg.areas;
+      applyStaticLabels();
+    } catch (_) {
+      // Keep fallback English strings if config cannot be fetched.
+    }
   }
 
   async function loadBoard() {
@@ -664,9 +857,14 @@
       if (mySeq !== reqSeq) return;
       if (!res || !res.ok) {
         state.sqliteAvailable = res?.sqliteAvailable !== false;
-        state.error = res?.error || 'Could not load tasks.';
+        state.error = res?.error || t('errLoadTasks');
         render();
         return;
+      }
+      if (res.language && res.language !== state.languageSetting) {
+        state.languageSetting = res.language;
+        state.locale = resolvePanelLocale(res.language, res.locale);
+        applyStaticLabels();
       }
       state.sqliteAvailable = true;
       state.error = '';
@@ -708,36 +906,36 @@
 
   function renderCreateForm() {
     var box = el('form', 'panel-box');
-    box.appendChild(el('h2', '', 'New task'));
+    box.appendChild(el('h2', '', t('newTaskTitle')));
 
     var titleInput = document.createElement('input');
     titleInput.type = 'text';
     titleInput.required = true;
     titleInput.maxLength = 200;
-    titleInput.placeholder = 'What needs to get done?';
+    titleInput.placeholder = t('titlePlaceholder');
 
     var fTitle = el('div', 'field');
-    fTitle.appendChild(el('label', '', 'Title'));
+    fTitle.appendChild(el('label', '', t('fieldTitle')));
     fTitle.appendChild(titleInput);
     box.appendChild(fTitle);
 
     var areaSelect = makeSelect(
       state.areas.map(function (a) { return { value: a, label: a }; }),
       state.filterArea !== 'all' ? state.filterArea : state.areas[0],
-      'Task area'
+      t('areaAria')
     );
     var statusSelect = makeSelect(
-      STATUS_ORDER.map(function (s) { return { value: s, label: STATUS_META[s].label }; }),
+      STATUS_ORDER.map(function (s) { return { value: s, label: t(STATUS_META[s].labelKey) }; }),
       state.filterStatus !== 'all' ? state.filterStatus : 'open',
-      'Task status'
+      t('statusAria')
     );
 
     var row1 = el('div', 'row');
     var fArea = el('div', 'field');
-    fArea.appendChild(el('label', '', 'Area'));
+    fArea.appendChild(el('label', '', t('fieldArea')));
     fArea.appendChild(areaSelect);
     var fStatus = el('div', 'field');
-    fStatus.appendChild(el('label', '', 'Status'));
+    fStatus.appendChild(el('label', '', t('fieldStatus')));
     fStatus.appendChild(statusSelect);
     row1.appendChild(fArea);
     row1.appendChild(fStatus);
@@ -745,38 +943,38 @@
 
     var prioritySelect = makeSelect(
       [
-        { value: '0', label: 'Normal' },
-        { value: '1', label: 'High' },
-        { value: '2', label: 'Urgent' }
+        { value: '0', label: t(PRIORITY_META[0].labelKey) },
+        { value: '1', label: t(PRIORITY_META[1].labelKey) },
+        { value: '2', label: t(PRIORITY_META[2].labelKey) }
       ],
       '0',
-      'Task priority'
+      t('priorityAria')
     );
     var dueInput = document.createElement('input');
     dueInput.type = 'date';
 
     var row2 = el('div', 'row');
     var fPriority = el('div', 'field');
-    fPriority.appendChild(el('label', '', 'Priority'));
+    fPriority.appendChild(el('label', '', t('fieldPriority')));
     fPriority.appendChild(prioritySelect);
     var fDue = el('div', 'field');
-    fDue.appendChild(el('label', '', 'Due date'));
+    fDue.appendChild(el('label', '', t('fieldDueDate')));
     fDue.appendChild(dueInput);
     row2.appendChild(fPriority);
     row2.appendChild(fDue);
     box.appendChild(row2);
 
     var descInput = document.createElement('textarea');
-    descInput.placeholder = 'Optional details...';
+    descInput.placeholder = t('descriptionPlaceholder');
     var fDesc = el('div', 'field');
-    fDesc.appendChild(el('label', '', 'Description'));
+    fDesc.appendChild(el('label', '', t('fieldDescription')));
     fDesc.appendChild(descInput);
     box.appendChild(fDesc);
 
     var actions = el('div', 'actions');
-    var saveBtn = el('button', 'btn btn-primary', 'Create task');
+    var saveBtn = el('button', 'btn btn-primary', t('createTaskBtn'));
     saveBtn.type = 'submit';
-    var cancelBtn = el('button', 'btn', 'Cancel');
+    var cancelBtn = el('button', 'btn', t('cancelBtn'));
     cancelBtn.type = 'button';
     cancelBtn.onclick = function () {
       state.showCreate = false;
@@ -805,15 +1003,15 @@
         });
         if (!res || !res.ok) {
           saveBtn.disabled = false;
-          showToast(res?.error || 'Could not create task.');
+          showToast(res?.error || t('errCreateTask'));
           return;
         }
         state.showCreate = false;
-        showToast('Task created.');
+        showToast(t('toastTaskCreated'));
         await loadBoard();
       } catch (error) {
         saveBtn.disabled = false;
-        showToast(error?.message || 'Could not create task.');
+        showToast(error?.message || t('errCreateTask'));
       }
     };
 
@@ -837,7 +1035,7 @@
 
     var meta = el('div', 'task-meta');
     meta.appendChild(el('span', 'pill', task.area, areaColor(task.area)));
-    meta.appendChild(el('span', '', statusInfo.label));
+    meta.appendChild(el('span', '', t(statusInfo.labelKey)));
     meta.appendChild(el('span', '', relativeTime(task.updatedAt)));
     card.appendChild(meta);
 
@@ -850,20 +1048,20 @@
     var foot = el('div', 'task-foot');
     if (task.priority > 0) {
       var pMeta = PRIORITY_META[task.priority] || PRIORITY_META[1];
-      foot.appendChild(el('span', 'pill', pMeta.label, pMeta.color));
+      foot.appendChild(el('span', 'pill', t(pMeta.labelKey), pMeta.color));
     }
     var due = dueBadge(task);
     if (due) foot.appendChild(due);
     if (task.noteCount > 0) {
-      foot.appendChild(el('span', 'muted', task.noteCount + (task.noteCount === 1 ? ' note' : ' notes')));
+      foot.appendChild(el('span', 'muted', formatPlural('noteCount', task.noteCount)));
     }
     if (foot.childNodes.length) card.appendChild(foot);
 
     var isDone = task.status === 'done';
     var quick = el('button', 'quick-done' + (isDone ? ' checked' : ''));
     quick.appendChild(makeSvg('M3 8.5l3.2 3.2L13 5'));
-    quick.title = isDone ? 'Reopen task' : 'Mark as done';
-    quick.setAttribute('aria-label', (isDone ? 'Reopen: ' : 'Mark done: ') + task.title);
+    quick.title = isDone ? t('reopenTask') : t('markAsDone');
+    quick.setAttribute('aria-label', isDone ? t('reopenAria', { title: task.title }) : t('markDoneAria', { title: task.title }));
     quick.onclick = async function (ev) {
       ev.stopPropagation();
       quick.disabled = true;
@@ -872,14 +1070,14 @@
         var res = await request('updateStatus', { id: task.id, status: nextStatus });
         if (!res || !res.ok) {
           quick.disabled = false;
-          showToast(res?.error || 'Could not update status.');
+          showToast(res?.error || t('errUpdateStatus'));
           return;
         }
-        showToast(nextStatus === 'done' ? 'Marked as done.' : 'Task reopened.');
+        showToast(nextStatus === 'done' ? t('toastMarkedDone') : t('toastReopened'));
         await loadBoard();
       } catch (error) {
         quick.disabled = false;
-        showToast(error?.message || 'Could not update status.');
+        showToast(error?.message || t('errUpdateStatus'));
       }
     };
 
@@ -895,11 +1093,11 @@
 
     var bar = el('div', 'status-bar');
     var items = [
-      { key: 'open', label: 'Open', count: state.counts.open, color: STATUS_META.open.color },
-      { key: 'in_progress', label: 'In prog', count: state.counts.in_progress, color: STATUS_META.in_progress.color },
-      { key: 'waiting', label: 'Waiting', count: state.counts.waiting, color: STATUS_META.waiting.color },
-      { key: 'done', label: 'Done', count: state.counts.done, color: STATUS_META.done.color },
-      { key: 'all', label: 'All', count: state.counts.all, color: '#a78bfa' }
+      { key: 'open', label: t(STATUS_META.open.filterKey), count: state.counts.open, color: STATUS_META.open.color },
+      { key: 'in_progress', label: t(STATUS_META.in_progress.filterKey), count: state.counts.in_progress, color: STATUS_META.in_progress.color },
+      { key: 'waiting', label: t(STATUS_META.waiting.filterKey), count: state.counts.waiting, color: STATUS_META.waiting.color },
+      { key: 'done', label: t(STATUS_META.done.filterKey), count: state.counts.done, color: STATUS_META.done.color },
+      { key: 'all', label: t('filterAll'), count: state.counts.all, color: '#a78bfa' }
     ];
     items.forEach(function (item) {
       var cls = 'stat' + (item.count ? '' : ' zero') + (state.filterStatus === item.key ? ' active' : '');
@@ -918,19 +1116,19 @@
     var filters = el('div', 'filters');
     var searchInput = document.createElement('input');
     searchInput.type = 'search';
-    searchInput.placeholder = 'Search tasks...';
+    searchInput.placeholder = t('searchPlaceholder');
     searchInput.value = state.search;
-    searchInput.setAttribute('aria-label', 'Search tasks');
+    searchInput.setAttribute('aria-label', t('searchAria'));
     searchInput.oninput = function () {
       state.search = searchInput.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(loadBoard, 180);
     };
 
-    var areaOpts = [{ value: 'all', label: 'All areas' }].concat(
+    var areaOpts = [{ value: 'all', label: t('allAreas') }].concat(
       state.areas.map(function (a) { return { value: a, label: a }; })
     );
-    var areaSelect = makeSelect(areaOpts, state.filterArea, 'Filter by area');
+    var areaSelect = makeSelect(areaOpts, state.filterArea, t('filterByAreaAria'));
     areaSelect.onchange = function () {
       state.filterArea = areaSelect.value;
       loadBoard();
@@ -942,9 +1140,9 @@
 
     if (!state.tasks.length) {
       var empty = el('div', 'empty');
-      empty.appendChild(el('div', '', state.counts.all === 0 ? 'No tasks yet.' : 'No tasks match the current filters.'));
+      empty.appendChild(el('div', '', state.counts.all === 0 ? t('emptyNoTasks') : t('emptyNoMatches')));
       if (state.counts.all === 0 && !state.showCreate) {
-        var addFirst = el('button', 'btn btn-primary btn-sm', '+ Create your first task');
+        var addFirst = el('button', 'btn btn-primary btn-sm', t('createFirstTaskBtn'));
         addFirst.style.marginTop = '10px';
         addFirst.onclick = function () {
           state.showCreate = true;
@@ -963,7 +1161,7 @@
 
   function renderEditForm(task) {
     var box = el('form', 'panel-box');
-    box.appendChild(el('h2', '', 'Edit task'));
+    box.appendChild(el('h2', '', t('editTaskTitle')));
 
     var titleInput = document.createElement('input');
     titleInput.type = 'text';
@@ -972,26 +1170,26 @@
     titleInput.value = task.title;
 
     var fTitle = el('div', 'field');
-    fTitle.appendChild(el('label', '', 'Title'));
+    fTitle.appendChild(el('label', '', t('fieldTitle')));
     fTitle.appendChild(titleInput);
     box.appendChild(fTitle);
 
     var areaSelect = makeSelect(
       state.areas.map(function (a) { return { value: a, label: a }; }),
       task.area,
-      'Task area'
+      t('areaAria')
     );
     var statusSelect = makeSelect(
-      STATUS_ORDER.map(function (s) { return { value: s, label: STATUS_META[s].label }; }),
+      STATUS_ORDER.map(function (s) { return { value: s, label: t(STATUS_META[s].labelKey) }; }),
       task.status,
-      'Task status'
+      t('statusAria')
     );
     var row1 = el('div', 'row');
     var fArea = el('div', 'field');
-    fArea.appendChild(el('label', '', 'Area'));
+    fArea.appendChild(el('label', '', t('fieldArea')));
     fArea.appendChild(areaSelect);
     var fStatus = el('div', 'field');
-    fStatus.appendChild(el('label', '', 'Status'));
+    fStatus.appendChild(el('label', '', t('fieldStatus')));
     fStatus.appendChild(statusSelect);
     row1.appendChild(fArea);
     row1.appendChild(fStatus);
@@ -999,22 +1197,22 @@
 
     var prioritySelect = makeSelect(
       [
-        { value: '0', label: 'Normal' },
-        { value: '1', label: 'High' },
-        { value: '2', label: 'Urgent' }
+        { value: '0', label: t(PRIORITY_META[0].labelKey) },
+        { value: '1', label: t(PRIORITY_META[1].labelKey) },
+        { value: '2', label: t(PRIORITY_META[2].labelKey) }
       ],
       String(task.priority || 0),
-      'Task priority'
+      t('priorityAria')
     );
     var dueInput = document.createElement('input');
     dueInput.type = 'date';
     dueInput.value = task.dueDate || '';
     var row2 = el('div', 'row');
     var fPriority = el('div', 'field');
-    fPriority.appendChild(el('label', '', 'Priority'));
+    fPriority.appendChild(el('label', '', t('fieldPriority')));
     fPriority.appendChild(prioritySelect);
     var fDue = el('div', 'field');
-    fDue.appendChild(el('label', '', 'Due date'));
+    fDue.appendChild(el('label', '', t('fieldDueDate')));
     fDue.appendChild(dueInput);
     row2.appendChild(fPriority);
     row2.appendChild(fDue);
@@ -1023,14 +1221,14 @@
     var descInput = document.createElement('textarea');
     descInput.value = task.description || '';
     var fDesc = el('div', 'field');
-    fDesc.appendChild(el('label', '', 'Description'));
+    fDesc.appendChild(el('label', '', t('fieldDescription')));
     fDesc.appendChild(descInput);
     box.appendChild(fDesc);
 
     var actions = el('div', 'actions');
-    var saveBtn = el('button', 'btn btn-primary', 'Save changes');
+    var saveBtn = el('button', 'btn btn-primary', t('saveBtn'));
     saveBtn.type = 'submit';
-    var cancelBtn = el('button', 'btn', 'Cancel');
+    var cancelBtn = el('button', 'btn', t('cancelBtn'));
     cancelBtn.type = 'button';
     cancelBtn.onclick = function () {
       state.editingTask = false;
@@ -1060,15 +1258,15 @@
         });
         if (!res || !res.ok) {
           saveBtn.disabled = false;
-          showToast(res?.error || 'Could not update task.');
+          showToast(res?.error || t('errUpdateTask'));
           return;
         }
         state.editingTask = false;
-        showToast('Task updated.');
+        showToast(t('toastTaskUpdated'));
         await loadBoard();
       } catch (error) {
         saveBtn.disabled = false;
-        showToast(error?.message || 'Could not update task.');
+        showToast(error?.message || t('errUpdateTask'));
       }
     };
 
@@ -1078,7 +1276,7 @@
   function renderDetail(container) {
     var task = state.detail;
     if (!task) {
-      container.appendChild(el('p', 'muted', 'Task not found.'));
+      container.appendChild(el('p', 'muted', t('taskNotFound')));
       return;
     }
 
@@ -1089,11 +1287,11 @@
       meta.appendChild(el('span', 'pill', task.area, areaColor(task.area)));
       if (task.priority > 0) {
         var pMeta = PRIORITY_META[task.priority] || PRIORITY_META[1];
-        meta.appendChild(el('span', 'pill', pMeta.label, pMeta.color));
+        meta.appendChild(el('span', 'pill', t(pMeta.labelKey), pMeta.color));
       }
       var due = dueBadge(task);
       if (due) meta.appendChild(due);
-      meta.appendChild(el('span', '', 'Updated ' + relativeTime(task.updatedAt)));
+      meta.appendChild(el('span', '', t('updatedAgo', { time: relativeTime(task.updatedAt) })));
       container.appendChild(meta);
 
       container.appendChild(el('h2', 'detail-title', task.title));
@@ -1101,7 +1299,8 @@
       var statusRow = el('div', 'status-pills');
       STATUS_ORDER.forEach(function (st) {
         var info = STATUS_META[st];
-        var btn = el('button', 'status-btn' + (task.status === st ? ' active' : ''), info.label, info.color);
+        var label = t(info.labelKey);
+        var btn = el('button', 'status-btn' + (task.status === st ? ' active' : ''), label, info.color);
         btn.setAttribute('aria-pressed', String(task.status === st));
         btn.onclick = async function () {
           if (task.status === st) return;
@@ -1110,14 +1309,14 @@
             var res = await request('updateStatus', { id: task.id, status: st });
             if (!res || !res.ok) {
               btn.disabled = false;
-              showToast(res?.error || 'Could not update status.');
+              showToast(res?.error || t('errUpdateStatus'));
               return;
             }
-            showToast('Status set to ' + info.label + '.');
+            showToast(t('toastStatusSet', { status: label }));
             await loadBoard();
           } catch (error) {
             btn.disabled = false;
-            showToast(error?.message || 'Could not update status.');
+            showToast(error?.message || t('errUpdateStatus'));
           }
         };
         statusRow.appendChild(btn);
@@ -1129,7 +1328,7 @@
       }
 
       var actionRow = el('div', 'actions');
-      var editBtn = el('button', 'btn btn-sm', 'Edit');
+      var editBtn = el('button', 'btn btn-sm', t('editBtn'));
       editBtn.onclick = function () {
         state.editingTask = true;
         state.confirmDeleteTask = false;
@@ -1140,15 +1339,15 @@
 
       if (state.confirmDeleteTask) {
         var confirmBox = el('span', 'inline-confirm');
-        confirmBox.appendChild(el('span', '', 'Delete?'));
-        var yesBtn = el('button', 'btn btn-danger btn-sm', 'Confirm');
+        confirmBox.appendChild(el('span', '', t('deleteConfirmPrompt')));
+        var yesBtn = el('button', 'btn btn-danger btn-sm', t('confirmBtn'));
         yesBtn.onclick = async function () {
           yesBtn.disabled = true;
           try {
             var res = await request('delete', { id: task.id });
             if (!res || !res.ok) {
               yesBtn.disabled = false;
-              showToast(res?.error || 'Could not delete task.');
+              showToast(res?.error || t('errDeleteTask'));
               return;
             }
             state.view = 'list';
@@ -1156,14 +1355,14 @@
             state.detail = null;
             state.notes = [];
             state.confirmDeleteTask = false;
-            showToast('Task deleted.');
+            showToast(t('toastTaskDeleted'));
             await loadBoard();
           } catch (error) {
             yesBtn.disabled = false;
-            showToast(error?.message || 'Could not delete task.');
+            showToast(error?.message || t('errDeleteTask'));
           }
         };
-        var noBtn = el('button', 'btn btn-sm', 'Cancel');
+        var noBtn = el('button', 'btn btn-sm', t('cancelBtn'));
         noBtn.onclick = function () {
           state.confirmDeleteTask = false;
           render();
@@ -1172,7 +1371,7 @@
         confirmBox.appendChild(noBtn);
         actionRow.appendChild(confirmBox);
       } else {
-        var delBtn = el('button', 'btn btn-danger btn-sm', 'Delete');
+        var delBtn = el('button', 'btn btn-danger btn-sm', t('deleteBtn'));
         delBtn.onclick = function () {
           state.confirmDeleteTask = true;
           render();
@@ -1183,12 +1382,12 @@
     }
 
     var notesHead = el('div', 'section-head');
-    notesHead.appendChild(el('span', '', 'Notes'));
+    notesHead.appendChild(el('span', '', t('notesTitle')));
     notesHead.appendChild(el('span', 'muted', String(state.notes.length)));
     container.appendChild(notesHead);
 
     if (!state.notes.length) {
-      container.appendChild(el('p', 'muted', 'No notes yet for this task.'));
+      container.appendChild(el('p', 'muted', t('noNotesYet')));
     } else {
       state.notes.forEach(function (note) {
         var card = el('div', 'note-card');
@@ -1197,25 +1396,25 @@
 
         if (state.confirmDeleteNoteId === note.id) {
           var confirmNote = el('span', 'inline-confirm');
-          var yesNote = el('button', 'btn btn-danger btn-sm', 'Delete');
+          var yesNote = el('button', 'btn btn-danger btn-sm', t('deleteBtn'));
           yesNote.onclick = async function () {
             yesNote.disabled = true;
             try {
               var res = await request('deleteNote', { id: note.id });
               if (!res || !res.ok) {
                 yesNote.disabled = false;
-                showToast(res?.error || 'Could not delete note.');
+                showToast(res?.error || t('errDeleteNote'));
                 return;
               }
               state.confirmDeleteNoteId = null;
-              showToast('Note deleted.');
+              showToast(t('toastNoteDeleted'));
               await loadBoard();
             } catch (error) {
               yesNote.disabled = false;
-              showToast(error?.message || 'Could not delete note.');
+              showToast(error?.message || t('errDeleteNote'));
             }
           };
-          var noNote = el('button', 'btn btn-sm', 'Cancel');
+          var noNote = el('button', 'btn btn-sm', t('cancelBtn'));
           noNote.onclick = function () {
             state.confirmDeleteNoteId = null;
             render();
@@ -1224,8 +1423,8 @@
           confirmNote.appendChild(noNote);
           head.appendChild(confirmNote);
         } else {
-          var rmBtn = el('button', 'btn btn-sm', 'Delete');
-          rmBtn.setAttribute('aria-label', 'Delete note');
+          var rmBtn = el('button', 'btn btn-sm', t('deleteBtn'));
+          rmBtn.setAttribute('aria-label', t('deleteNoteAria'));
           rmBtn.onclick = function () {
             state.confirmDeleteNoteId = note.id;
             render();
@@ -1242,14 +1441,14 @@
     var noteForm = el('form', 'panel-box');
     noteForm.style.marginTop = '12px';
     var noteArea = document.createElement('textarea');
-    noteArea.placeholder = 'Add a note... (Ctrl+Enter to save)';
-    noteArea.setAttribute('aria-label', 'Add a note');
+    noteArea.placeholder = t('notePlaceholder');
+    noteArea.setAttribute('aria-label', t('noteAria'));
     var fNote = el('div', 'field');
     fNote.appendChild(noteArea);
     noteForm.appendChild(fNote);
 
     var noteActions = el('div', 'actions');
-    var addNoteBtn = el('button', 'btn btn-primary btn-sm', 'Add note');
+    var addNoteBtn = el('button', 'btn btn-primary btn-sm', t('addNoteBtn'));
     addNoteBtn.type = 'submit';
     noteActions.appendChild(addNoteBtn);
     noteForm.appendChild(noteActions);
@@ -1265,15 +1464,15 @@
         var res = await request('addNote', { taskId: task.id, body: body });
         if (!res || !res.ok) {
           addNoteBtn.disabled = false;
-          showToast(res?.error || 'Could not add note.');
+          showToast(res?.error || t('errAddNote'));
           return;
         }
         noteArea.value = '';
-        showToast('Note added.');
+        showToast(t('toastNoteAdded'));
         await loadBoard();
       } catch (error) {
         addNoteBtn.disabled = false;
-        showToast(error?.message || 'Could not add note.');
+        showToast(error?.message || t('errAddNote'));
       }
     }
 
@@ -1296,9 +1495,10 @@
     var scrollTop = content.scrollTop;
     var isDetail = state.view === 'detail' && state.detail;
 
+    applyStaticLabels();
     $('backBtn').hidden = !isDetail;
     $('newBtn').hidden = isDetail;
-    $('headerTitle').textContent = isDetail ? 'Task #' + state.detail.id : 'Task Board';
+    $('headerTitle').textContent = isDetail ? t('headerTaskId', { id: state.detail.id }) : t('appTitle');
 
     content.textContent = '';
 
@@ -1340,7 +1540,11 @@
     render();
   };
 
-  loadBoard();
+  loadConfig().then(function () {
+    $('content').textContent = '';
+    $('content').appendChild(el('p', 'muted', t('loadingTasks')));
+    return loadBoard();
+  });
 })();
 </script>
 </body>

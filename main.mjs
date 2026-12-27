@@ -3,6 +3,13 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import {
+  MESSAGES,
+  SUPPORTED_LOCALES,
+  normalizeLanguageSetting,
+  resolveLocale,
+  t
+} from './i18n.mjs'
 
 const DEFAULT_AREAS = Object.freeze(['General', 'Frontend', 'Backend', 'Docs', 'Ops'])
 const VALID_STATUSES = new Set(['open', 'in_progress', 'waiting', 'done'])
@@ -10,16 +17,27 @@ const VALID_STATUSES = new Set(['open', 'in_progress', 'waiting', 'done'])
 const require = createRequire(import.meta.url)
 let DatabaseSync = null
 let sqliteLoadError = null
+let sqliteLoadErrorInfo = null
 
 try {
   const sqliteModule = require('node:sqlite')
   if (typeof sqliteModule?.DatabaseSync === 'function') {
     DatabaseSync = sqliteModule.DatabaseSync
   } else {
-    sqliteLoadError = 'This Node.js runtime does not export DatabaseSync from node:sqlite.'
+    sqliteLoadErrorInfo = { key: 'sqliteNoExport' }
+    sqliteLoadError = t('en', 'sqliteNoExport')
   }
 } catch (error) {
-  sqliteLoadError = `node:sqlite is unavailable in this Node.js runtime (${process.version}): ${error?.message ?? error}`
+  sqliteLoadErrorInfo = {
+    key: 'sqliteLoadError',
+    vars: { version: process.version, error: error?.message ?? error }
+  }
+  sqliteLoadError = t('en', sqliteLoadErrorInfo.key, sqliteLoadErrorInfo.vars)
+}
+
+function getSqliteLoadError(locale) {
+  if (!sqliteLoadErrorInfo) return ''
+  return t(locale, sqliteLoadErrorInfo.key, sqliteLoadErrorInfo.vars)
 }
 
 const nowSec = () => Math.floor(Date.now() / 1000)
@@ -69,10 +87,13 @@ function normalizeConfig(raw) {
   const configuredPath = expandHome(raw?.dbPath)
   const envPath = expandHome(process.env.TASK_BOARD_DB)
   const chosenPath = configuredPath || envPath || defaultDbPath()
+  const language = normalizeLanguageSetting(raw?.language)
   return {
     dbPath: resolve(chosenPath),
     isCustomPath: Boolean(configuredPath || envPath),
-    areas: parseAreas(raw?.areas)
+    areas: parseAreas(raw?.areas),
+    language,
+    locale: resolveLocale(language)
   }
 }
 
@@ -173,11 +194,12 @@ function mapNote(row) {
   }
 }
 
-function sqliteUnavailableResult() {
+function sqliteUnavailableResult(locale) {
+  const detail = getSqliteLoadError(locale)
   return {
     ok: false,
     sqliteAvailable: false,
-    error: `Local SQLite requires Node.js 22.5+ with node:sqlite enabled. ${sqliteLoadError || ''}`.trim()
+    error: t(locale, 'sqliteUnavailable', { detail }).trim()
   }
 }
 
@@ -206,9 +228,9 @@ function ensureDatabase(dbPath) {
   }
 }
 
-function withDb(dbPath, fn) {
+function withDb(dbPath, locale, fn) {
   if (!DatabaseSync) {
-    return sqliteUnavailableResult()
+    return sqliteUnavailableResult(locale)
   }
   let db
   try {
@@ -218,7 +240,7 @@ function withDb(dbPath, fn) {
     return {
       ok: false,
       sqliteAvailable: true,
-      error: `Database error: ${error?.message ?? error}`
+      error: t(locale, 'dbError', { error: error?.message ?? error })
     }
   } finally {
     if (db) {
@@ -227,8 +249,8 @@ function withDb(dbPath, fn) {
   }
 }
 
-function withTransaction(dbPath, fn) {
-  return withDb(dbPath, (db) => {
+function withTransaction(dbPath, locale, fn) {
+  return withDb(dbPath, locale, (db) => {
     db.exec('BEGIN IMMEDIATE')
     try {
       const result = fn(db)
@@ -301,15 +323,20 @@ export default async function activate(orca) {
       dbPath: config.dbPath,
       isCustomPath: config.isCustomPath,
       areas: config.areas,
+      language: config.language,
+      locale: config.locale,
+      supportedLocales: SUPPORTED_LOCALES,
+      messages: MESSAGES,
       sqliteAvailable: Boolean(DatabaseSync),
-      sqliteError: sqliteLoadError,
+      sqliteError: getSqliteLoadError(config.locale) || sqliteLoadError,
       nodeVersion: process.version
     }
   })
 
   orca.panels.handle('list', async (input = {}) => {
     await refreshConfig()
-    return withDb(config.dbPath, (db) => {
+    const locale = resolveLocale(config.language, input?.locale)
+    return withDb(config.dbPath, locale, (db) => {
       const statusFilter = String(input?.status ?? 'all').trim().toLowerCase()
       const areaFilter = String(input?.area ?? 'all').trim()
       const search = String(input?.search ?? '').trim().toLowerCase()
@@ -357,6 +384,8 @@ export default async function activate(orca) {
         ok: true,
         sqliteAvailable: true,
         dbPath: config.dbPath,
+        language: config.language,
+        locale,
         areas,
         configuredAreas: config.areas,
         counts,
@@ -383,9 +412,10 @@ export default async function activate(orca) {
 
   orca.panels.handle('create', async (input = {}) => {
     await refreshConfig()
+    const locale = resolveLocale(config.language, input?.locale)
     const title = String(input?.title ?? '').trim()
     if (!title) {
-      return { ok: false, error: 'Please enter a task title.' }
+      return { ok: false, error: t(locale, 'errTitleRequired') }
     }
     const description = String(input?.description ?? '').trim()
     const area = normalizeArea(input?.area, config.areas)
@@ -393,7 +423,7 @@ export default async function activate(orca) {
     const priority = normalizePriority(input?.priority)
     const dueDate = normalizeDueDate(input?.dueDate)
 
-    return withTransaction(config.dbPath, (db) => {
+    return withTransaction(config.dbPath, locale, (db) => {
       const ts = nowSec()
       const info = db
         .prepare(
@@ -408,19 +438,20 @@ export default async function activate(orca) {
 
   orca.panels.handle('updateStatus', async (input = {}) => {
     await refreshConfig()
+    const locale = resolveLocale(config.language, input?.locale)
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
-      return { ok: false, error: 'Invalid task ID.' }
+      return { ok: false, error: t(locale, 'errInvalidTaskId') }
     }
     const rawStatus = String(input?.status ?? '').trim().toLowerCase()
     if (!VALID_STATUSES.has(rawStatus)) {
-      return { ok: false, error: 'Invalid status value.' }
+      return { ok: false, error: t(locale, 'errInvalidStatus') }
     }
 
-    return withTransaction(config.dbPath, (db) => {
+    return withTransaction(config.dbPath, locale, (db) => {
       const existing = db.prepare('SELECT id FROM tasks WHERE id = ?').get(id)
       if (!existing) {
-        return { ok: false, error: 'That task no longer exists.' }
+        return { ok: false, error: t(locale, 'errTaskNotFound') }
       }
       db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?').run(rawStatus, nowSec(), id)
       const task = mapTask(db.prepare(`${TASK_SELECT} WHERE t.id = ?`).get(id))
@@ -430,20 +461,21 @@ export default async function activate(orca) {
 
   orca.panels.handle('updateTask', async (input = {}) => {
     await refreshConfig()
+    const locale = resolveLocale(config.language, input?.locale)
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
-      return { ok: false, error: 'Invalid task ID.' }
+      return { ok: false, error: t(locale, 'errInvalidTaskId') }
     }
 
-    return withTransaction(config.dbPath, (db) => {
+    return withTransaction(config.dbPath, locale, (db) => {
       const current = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)
       if (!current) {
-        return { ok: false, error: 'That task no longer exists.' }
+        return { ok: false, error: t(locale, 'errTaskNotFound') }
       }
 
       const title = input?.title !== undefined ? String(input.title).trim().slice(0, 200) : current.title
       if (!title) {
-        return { ok: false, error: 'Task title cannot be empty.' }
+        return { ok: false, error: t(locale, 'errTitleEmpty') }
       }
       const description =
         input?.description !== undefined ? String(input.description).trim() : current.description
@@ -467,15 +499,16 @@ export default async function activate(orca) {
 
   orca.panels.handle('delete', async (input = {}) => {
     await refreshConfig()
+    const locale = resolveLocale(config.language, input?.locale)
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
-      return { ok: false, error: 'Invalid task ID.' }
+      return { ok: false, error: t(locale, 'errInvalidTaskId') }
     }
 
-    return withTransaction(config.dbPath, (db) => {
+    return withTransaction(config.dbPath, locale, (db) => {
       const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
       if (!result.changes) {
-        return { ok: false, error: 'That task no longer exists.' }
+        return { ok: false, error: t(locale, 'errTaskNotFound') }
       }
       return { ok: true, deletedId: id, counts: getCounts(db) }
     })
@@ -483,19 +516,20 @@ export default async function activate(orca) {
 
   orca.panels.handle('addNote', async (input = {}) => {
     await refreshConfig()
+    const locale = resolveLocale(config.language, input?.locale)
     const taskId = Number(input?.taskId || 0)
     const body = String(input?.body ?? '').trim()
     if (!Number.isInteger(taskId) || taskId <= 0) {
-      return { ok: false, error: 'Invalid task ID.' }
+      return { ok: false, error: t(locale, 'errInvalidTaskId') }
     }
     if (!body) {
-      return { ok: false, error: 'Please write a note first.' }
+      return { ok: false, error: t(locale, 'errNoteRequired') }
     }
 
-    return withTransaction(config.dbPath, (db) => {
+    return withTransaction(config.dbPath, locale, (db) => {
       const exists = db.prepare('SELECT id FROM tasks WHERE id = ?').get(taskId)
       if (!exists) {
-        return { ok: false, error: 'That task no longer exists.' }
+        return { ok: false, error: t(locale, 'errTaskNotFound') }
       }
       const ts = nowSec()
       const info = db
@@ -510,15 +544,16 @@ export default async function activate(orca) {
 
   orca.panels.handle('deleteNote', async (input = {}) => {
     await refreshConfig()
+    const locale = resolveLocale(config.language, input?.locale)
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
-      return { ok: false, error: 'Invalid note ID.' }
+      return { ok: false, error: t(locale, 'errInvalidNoteId') }
     }
 
-    return withTransaction(config.dbPath, (db) => {
+    return withTransaction(config.dbPath, locale, (db) => {
       const noteRow = db.prepare('SELECT id, task_id FROM notes WHERE id = ?').get(id)
       if (!noteRow) {
-        return { ok: false, error: 'That note no longer exists.' }
+        return { ok: false, error: t(locale, 'errNoteNotFound') }
       }
       db.prepare('DELETE FROM notes WHERE id = ?').run(id)
       db.prepare('UPDATE tasks SET updated_at = ? WHERE id = ?').run(nowSec(), Number(noteRow.task_id))

@@ -14,6 +14,7 @@ A lightweight **local SQLite task board** in Orca's right sidebar. Create, edit,
 - **Task details & notes**: priority levels, optional due dates with overdue indicators, inline editing, and chronological notes per task.
 - **Non-blocking inline confirmations**: delete tasks and notes directly inside the panel without modal popups.
 - **Cross-platform**: works on Windows, macOS, and Linux, adapting to Orca's theme variables.
+- **9 languages**: automatic locale detection with manual override (`en`, `zh-CN`, `es`, `ja`, `ko`, `pt-BR`, `de`, `fr`, `ru`).
 
 ## Default database location
 
@@ -31,6 +32,7 @@ When `dbPath` is left empty, the database file is created automatically at:
 | :--- | :--- | :--- | :--- |
 | `dbPath` | string | `""` | Custom absolute path to the SQLite file (supports `~/`). Leave empty for automatic per-OS storage. |
 | `areas` | string | `"General,Frontend,Backend,Docs,Ops"` | Comma-separated list of task areas used for creation and filtering. |
+| `language` | string | `"auto"` | Interface language (`auto`, `en`, `zh-CN`, `es`, `ja`, `ko`, `pt-BR`, `de`, `fr`, `ru`). |
 
 ## Requirements
 
