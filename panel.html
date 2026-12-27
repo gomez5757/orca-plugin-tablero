@@ -1,0 +1,1347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Board</title>
+<style>
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+  }
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+  :root {
+    --fg: var(--orca-foreground, #e8e9ec);
+    --bg: var(--orca-background, #0d0e11);
+    --muted: var(--orca-muted-foreground, #8e94a0);
+    --line: color-mix(in srgb, var(--fg) 12%, transparent);
+    --line-strong: color-mix(in srgb, var(--fg) 22%, transparent);
+    --card: color-mix(in srgb, var(--fg) 4.5%, var(--bg));
+    --card-hover: color-mix(in srgb, var(--fg) 9%, var(--bg));
+    --open: #3b82f6;
+    --progress: #30a46c;
+    --waiting: #e2a336;
+    --done: #8b8d98;
+    --danger: #e5484d;
+    --accent: #2563eb;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    font: 13px/1.45 var(--orca-font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--fg);
+    background: var(--bg);
+  }
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    cursor: pointer;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+  :focus-visible {
+    outline: 2px solid #4b7bff;
+    outline-offset: 1px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  main {
+    flex: 1;
+    overflow: auto;
+    padding: 12px 14px 18px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--card);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+  }
+  .btn-danger {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 20%, transparent);
+    border-color: var(--danger);
+  }
+  .btn-sm {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    border-radius: 8px;
+  }
+
+  .muted {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .status-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+    padding: 4px;
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .stat {
+    padding: 6px 3px;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 10.5px;
+    line-height: 1.25;
+    color: var(--muted);
+    border: 1px solid transparent;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .stat b {
+    display: block;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    color: var(--c, var(--fg));
+  }
+  .stat.zero b {
+    color: var(--muted);
+  }
+  .stat:hover {
+    background: var(--card-hover);
+  }
+  .stat.active {
+    background: color-mix(in srgb, var(--c, var(--fg)) 16%, transparent);
+    border-color: color-mix(in srgb, var(--c, var(--fg)) 42%, transparent);
+    color: var(--fg);
+  }
+
+  .filters {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .filters input, .filters select {
+    min-width: 0;
+    padding: 6px 9px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--card);
+    font-size: 12px;
+  }
+  .filters input {
+    flex: 1;
+  }
+  .filters select {
+    max-width: 140px;
+  }
+  select option {
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  .card-wrap {
+    position: relative;
+    margin-bottom: 7px;
+  }
+  .task-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    padding: 10px 44px 10px 12px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--c, var(--open));
+    border-radius: 11px;
+    background: var(--card);
+    overflow-wrap: anywhere;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .task-card:hover {
+    background: var(--card-hover);
+    border-color: var(--line-strong);
+    border-left-color: var(--c, var(--open));
+  }
+  .task-card.is-done {
+    opacity: 0.72;
+  }
+  .task-card.is-done .task-title {
+    text-decoration: line-through;
+  }
+  .task-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .task-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .task-desc {
+    font-size: 12px;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .task-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+    color: color-mix(in srgb, var(--c, var(--muted)) 60%, var(--fg));
+    background: color-mix(in srgb, var(--c, var(--muted)) 17%, transparent);
+  }
+
+  .quick-done {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--muted) 55%, transparent);
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .quick-done svg {
+    width: 13px;
+    height: 13px;
+  }
+  .quick-done:hover, .quick-done.checked {
+    border-color: var(--progress);
+    background: var(--progress);
+    color: #fff;
+  }
+  .quick-done.checked:hover {
+    border-color: var(--open);
+    background: var(--open);
+  }
+
+  .panel-box {
+    padding: 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+  }
+  .panel-box h2 {
+    margin: 0 0 10px;
+    font-size: 13.5px;
+    font-weight: 650;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 9px;
+  }
+  .field label {
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--bg);
+  }
+  .field textarea {
+    min-height: 68px;
+    resize: vertical;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin-top: 8px;
+  }
+  .actions .spacer {
+    flex: 1;
+  }
+
+  .detail-title {
+    margin: 6px 0 10px;
+    font-size: 16px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .status-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 10px 0 12px;
+  }
+  .status-btn {
+    padding: 5px 10px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+  }
+  .status-btn:hover {
+    background: var(--card-hover);
+    color: var(--fg);
+  }
+  .status-btn.active {
+    background: color-mix(in srgb, var(--c) 20%, transparent);
+    border-color: color-mix(in srgb, var(--c) 55%, transparent);
+    color: color-mix(in srgb, var(--c) 60%, var(--fg));
+  }
+  .desc-block {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin-bottom: 12px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 16px 0 8px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .note-card {
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    overflow-wrap: anywhere;
+  }
+  .note-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .note-body {
+    white-space: pre-wrap;
+    font-size: 12.5px;
+  }
+  .inline-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--danger);
+  }
+
+  .banner {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid color-mix(in srgb, var(--waiting) 50%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--waiting) 12%, transparent);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .banner.error {
+    border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+  }
+
+  .empty {
+    padding: 26px 12px;
+    text-align: center;
+    color: var(--muted);
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+  }
+
+  #toast {
+    margin: 0 14px 8px;
+    padding: 8px 11px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card-hover);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  #toast[hidden] {
+    display: none;
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 14px;
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  footer span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 340px) {
+    .status-bar {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .row {
+      grid-template-columns: 1fr;
+    }
+    .filters {
+      flex-direction: column;
+    }
+    .filters select {
+      max-width: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <button class="btn btn-sm" id="backBtn" hidden aria-label="Back to task list">&lsaquo; Back</button>
+    <h1 id="headerTitle">Task Board</h1>
+    <button class="btn btn-primary btn-sm" id="newBtn">+ New task</button>
+  </header>
+
+  <main id="content">
+    <p class="muted">Loading tasks...</p>
+  </main>
+
+  <div id="toast" role="status" hidden></div>
+
+  <footer>
+    <span id="dbLabel">Local SQLite</span>
+    <span id="totalLabel"></span>
+  </footer>
+
+<script>
+(function () {
+  var STATUS_META = {
+    open: { label: 'Open', color: '#3b82f6' },
+    in_progress: { label: 'In progress', color: '#30a46c' },
+    waiting: { label: 'Waiting', color: '#e2a336' },
+    done: { label: 'Done', color: '#8b8d98' }
+  };
+  var STATUS_ORDER = ['open', 'in_progress', 'waiting', 'done'];
+  var PRIORITY_META = {
+    0: { label: 'Normal', color: '#8b8d98' },
+    1: { label: 'High', color: '#e2a336' },
+    2: { label: 'Urgent', color: '#e5484d' }
+  };
+  var AREA_COLORS = ['#3b82f6', '#30a46c', '#a78bfa', '#f97316', '#14b8a6', '#ec4899', '#e2a336', '#94a3b8'];
+
+  var state = {
+    view: 'list', // 'list' | 'detail'
+    selectedId: null,
+    showCreate: false,
+    editingTask: false,
+    confirmDeleteTask: false,
+    confirmDeleteNoteId: null,
+    filterStatus: 'all',
+    filterArea: 'all',
+    search: '',
+    areas: ['General', 'Frontend', 'Backend', 'Docs', 'Ops'],
+    counts: { all: 0, open: 0, in_progress: 0, waiting: 0, done: 0 },
+    tasks: [],
+    detail: null,
+    notes: [],
+    dbPath: '',
+    sqliteAvailable: true,
+    error: ''
+  };
+
+  var toastTimer = 0;
+  var searchTimer = 0;
+  var reqSeq = 0;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function el(tag, className, text, color) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = String(text);
+    if (color) node.style.setProperty('--c', color);
+    return node;
+  }
+
+  function makeSvg(pathData) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathData);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function areaColor(name) {
+    var str = String(name || '');
+    var hash = 0;
+    for (var i = 0; i < str.length; i++) {
+      hash = (hash * 31 + str.charCodeAt(i)) | 0;
+    }
+    return AREA_COLORS[Math.abs(hash) % AREA_COLORS.length];
+  }
+
+  function relativeTime(sec) {
+    var diff = Math.max(0, Math.round(Date.now() / 1000 - Number(sec || 0)));
+    if (diff < 60) return 'now';
+    if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+    return Math.floor(diff / 86400) + 'd ago';
+  }
+
+  function formatTimestamp(sec) {
+    return new Date(Number(sec || 0) * 1000).toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function dueBadge(task) {
+    if (!task.dueDate || task.status === 'done') return null;
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(task.dueDate);
+    if (!match) return null;
+    var due = new Date(+match[1], +match[2] - 1, +match[3]);
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var days = Math.round((due - today) / 86400000);
+    var label;
+    var color = '#e2a336';
+    if (days < 0) {
+      label = 'Overdue: ' + task.dueDate;
+      color = '#e5484d';
+    } else if (days === 0) {
+      label = 'Due today';
+      color = '#e5484d';
+    } else if (days === 1) {
+      label = 'Due tomorrow';
+      color = '#e2a336';
+    } else {
+      label = 'Due ' + task.dueDate;
+      color = days <= 3 ? '#e2a336' : '#8b8d98';
+    }
+    return el('span', 'pill', label, color);
+  }
+
+  function fileName(path) {
+    var parts = String(path || '').split(/[\\/]/);
+    return parts[parts.length - 1] || path;
+  }
+
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    var toast = $('toast');
+    toast.textContent = message;
+    toast.hidden = false;
+    toastTimer = setTimeout(function () {
+      toast.hidden = true;
+    }, 4500);
+  }
+
+  function request(method, payload) {
+    return orca.plugin.request(method, payload || {}, { timeoutMs: 15000 });
+  }
+
+  function updateFooter() {
+    var dbLabel = $('dbLabel');
+    if (state.dbPath) {
+      dbLabel.textContent = 'SQLite: ' + fileName(state.dbPath);
+      dbLabel.title = state.dbPath;
+    } else {
+      dbLabel.textContent = 'Local SQLite';
+      dbLabel.title = '';
+    }
+    $('totalLabel').textContent = state.counts.all + (state.counts.all === 1 ? ' task' : ' tasks');
+  }
+
+  async function loadBoard() {
+    var mySeq = ++reqSeq;
+    try {
+      var res = await request('list', {
+        status: state.filterStatus,
+        area: state.filterArea,
+        search: state.search,
+        taskId: state.view === 'detail' ? state.selectedId : 0
+      });
+      if (mySeq !== reqSeq) return;
+      if (!res || !res.ok) {
+        state.sqliteAvailable = res?.sqliteAvailable !== false;
+        state.error = res?.error || 'Could not load tasks.';
+        render();
+        return;
+      }
+      state.sqliteAvailable = true;
+      state.error = '';
+      state.dbPath = res.dbPath || state.dbPath;
+      state.areas = Array.isArray(res.areas) && res.areas.length ? res.areas : state.areas;
+      state.counts = res.counts || state.counts;
+      state.tasks = Array.isArray(res.tasks) ? res.tasks : [];
+      if (state.view === 'detail') {
+        if (res.task) {
+          state.detail = res.task;
+          state.notes = Array.isArray(res.notes) ? res.notes : [];
+        } else {
+          state.view = 'list';
+          state.selectedId = null;
+          state.detail = null;
+          state.notes = [];
+        }
+      }
+      render();
+    } catch (error) {
+      if (mySeq !== reqSeq) return;
+      state.error = error?.message || String(error);
+      render();
+    }
+  }
+
+  function makeSelect(options, currentValue, ariaLabel) {
+    var select = document.createElement('select');
+    if (ariaLabel) select.setAttribute('aria-label', ariaLabel);
+    options.forEach(function (opt) {
+      var option = document.createElement('option');
+      option.value = opt.value;
+      option.textContent = opt.label;
+      if (String(opt.value) === String(currentValue)) option.selected = true;
+      select.appendChild(option);
+    });
+    return select;
+  }
+
+  function renderCreateForm() {
+    var box = el('form', 'panel-box');
+    box.appendChild(el('h2', '', 'New task'));
+
+    var titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.required = true;
+    titleInput.maxLength = 200;
+    titleInput.placeholder = 'What needs to get done?';
+
+    var fTitle = el('div', 'field');
+    fTitle.appendChild(el('label', '', 'Title'));
+    fTitle.appendChild(titleInput);
+    box.appendChild(fTitle);
+
+    var areaSelect = makeSelect(
+      state.areas.map(function (a) { return { value: a, label: a }; }),
+      state.filterArea !== 'all' ? state.filterArea : state.areas[0],
+      'Task area'
+    );
+    var statusSelect = makeSelect(
+      STATUS_ORDER.map(function (s) { return { value: s, label: STATUS_META[s].label }; }),
+      state.filterStatus !== 'all' ? state.filterStatus : 'open',
+      'Task status'
+    );
+
+    var row1 = el('div', 'row');
+    var fArea = el('div', 'field');
+    fArea.appendChild(el('label', '', 'Area'));
+    fArea.appendChild(areaSelect);
+    var fStatus = el('div', 'field');
+    fStatus.appendChild(el('label', '', 'Status'));
+    fStatus.appendChild(statusSelect);
+    row1.appendChild(fArea);
+    row1.appendChild(fStatus);
+    box.appendChild(row1);
+
+    var prioritySelect = makeSelect(
+      [
+        { value: '0', label: 'Normal' },
+        { value: '1', label: 'High' },
+        { value: '2', label: 'Urgent' }
+      ],
+      '0',
+      'Task priority'
+    );
+    var dueInput = document.createElement('input');
+    dueInput.type = 'date';
+
+    var row2 = el('div', 'row');
+    var fPriority = el('div', 'field');
+    fPriority.appendChild(el('label', '', 'Priority'));
+    fPriority.appendChild(prioritySelect);
+    var fDue = el('div', 'field');
+    fDue.appendChild(el('label', '', 'Due date'));
+    fDue.appendChild(dueInput);
+    row2.appendChild(fPriority);
+    row2.appendChild(fDue);
+    box.appendChild(row2);
+
+    var descInput = document.createElement('textarea');
+    descInput.placeholder = 'Optional details...';
+    var fDesc = el('div', 'field');
+    fDesc.appendChild(el('label', '', 'Description'));
+    fDesc.appendChild(descInput);
+    box.appendChild(fDesc);
+
+    var actions = el('div', 'actions');
+    var saveBtn = el('button', 'btn btn-primary', 'Create task');
+    saveBtn.type = 'submit';
+    var cancelBtn = el('button', 'btn', 'Cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.onclick = function () {
+      state.showCreate = false;
+      render();
+    };
+    actions.appendChild(saveBtn);
+    actions.appendChild(cancelBtn);
+    box.appendChild(actions);
+
+    box.onsubmit = async function (ev) {
+      ev.preventDefault();
+      var title = titleInput.value.trim();
+      if (!title) {
+        titleInput.focus();
+        return;
+      }
+      saveBtn.disabled = true;
+      try {
+        var res = await request('create', {
+          title: title,
+          area: areaSelect.value,
+          status: statusSelect.value,
+          priority: Number(prioritySelect.value),
+          dueDate: dueInput.value,
+          description: descInput.value.trim()
+        });
+        if (!res || !res.ok) {
+          saveBtn.disabled = false;
+          showToast(res?.error || 'Could not create task.');
+          return;
+        }
+        state.showCreate = false;
+        showToast('Task created.');
+        await loadBoard();
+      } catch (error) {
+        saveBtn.disabled = false;
+        showToast(error?.message || 'Could not create task.');
+      }
+    };
+
+    setTimeout(function () { titleInput.focus(); }, 0);
+    return box;
+  }
+
+  function renderTaskCard(task) {
+    var statusInfo = STATUS_META[task.status] || STATUS_META.open;
+    var wrap = el('div', 'card-wrap');
+
+    var card = el('button', 'task-card' + (task.status === 'done' ? ' is-done' : ''), null, statusInfo.color);
+    card.onclick = function () {
+      state.view = 'detail';
+      state.selectedId = task.id;
+      state.editingTask = false;
+      state.confirmDeleteTask = false;
+      state.confirmDeleteNoteId = null;
+      loadBoard();
+    };
+
+    var meta = el('div', 'task-meta');
+    meta.appendChild(el('span', 'pill', task.area, areaColor(task.area)));
+    meta.appendChild(el('span', '', statusInfo.label));
+    meta.appendChild(el('span', '', relativeTime(task.updatedAt)));
+    card.appendChild(meta);
+
+    card.appendChild(el('div', 'task-title', task.title));
+
+    if (task.description) {
+      card.appendChild(el('div', 'task-desc', task.description));
+    }
+
+    var foot = el('div', 'task-foot');
+    if (task.priority > 0) {
+      var pMeta = PRIORITY_META[task.priority] || PRIORITY_META[1];
+      foot.appendChild(el('span', 'pill', pMeta.label, pMeta.color));
+    }
+    var due = dueBadge(task);
+    if (due) foot.appendChild(due);
+    if (task.noteCount > 0) {
+      foot.appendChild(el('span', 'muted', task.noteCount + (task.noteCount === 1 ? ' note' : ' notes')));
+    }
+    if (foot.childNodes.length) card.appendChild(foot);
+
+    var isDone = task.status === 'done';
+    var quick = el('button', 'quick-done' + (isDone ? ' checked' : ''));
+    quick.appendChild(makeSvg('M3 8.5l3.2 3.2L13 5'));
+    quick.title = isDone ? 'Reopen task' : 'Mark as done';
+    quick.setAttribute('aria-label', (isDone ? 'Reopen: ' : 'Mark done: ') + task.title);
+    quick.onclick = async function (ev) {
+      ev.stopPropagation();
+      quick.disabled = true;
+      var nextStatus = isDone ? 'open' : 'done';
+      try {
+        var res = await request('updateStatus', { id: task.id, status: nextStatus });
+        if (!res || !res.ok) {
+          quick.disabled = false;
+          showToast(res?.error || 'Could not update status.');
+          return;
+        }
+        showToast(nextStatus === 'done' ? 'Marked as done.' : 'Task reopened.');
+        await loadBoard();
+      } catch (error) {
+        quick.disabled = false;
+        showToast(error?.message || 'Could not update status.');
+      }
+    };
+
+    wrap.appendChild(card);
+    wrap.appendChild(quick);
+    return wrap;
+  }
+
+  function renderList(container) {
+    if (state.showCreate) {
+      container.appendChild(renderCreateForm());
+    }
+
+    var bar = el('div', 'status-bar');
+    var items = [
+      { key: 'open', label: 'Open', count: state.counts.open, color: STATUS_META.open.color },
+      { key: 'in_progress', label: 'In prog', count: state.counts.in_progress, color: STATUS_META.in_progress.color },
+      { key: 'waiting', label: 'Waiting', count: state.counts.waiting, color: STATUS_META.waiting.color },
+      { key: 'done', label: 'Done', count: state.counts.done, color: STATUS_META.done.color },
+      { key: 'all', label: 'All', count: state.counts.all, color: '#a78bfa' }
+    ];
+    items.forEach(function (item) {
+      var cls = 'stat' + (item.count ? '' : ' zero') + (state.filterStatus === item.key ? ' active' : '');
+      var btn = el('button', cls, null, item.color);
+      btn.setAttribute('aria-pressed', String(state.filterStatus === item.key));
+      btn.appendChild(el('b', '', item.count));
+      btn.appendChild(document.createTextNode(item.label));
+      btn.onclick = function () {
+        state.filterStatus = item.key;
+        loadBoard();
+      };
+      bar.appendChild(btn);
+    });
+    container.appendChild(bar);
+
+    var filters = el('div', 'filters');
+    var searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.placeholder = 'Search tasks...';
+    searchInput.value = state.search;
+    searchInput.setAttribute('aria-label', 'Search tasks');
+    searchInput.oninput = function () {
+      state.search = searchInput.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadBoard, 180);
+    };
+
+    var areaOpts = [{ value: 'all', label: 'All areas' }].concat(
+      state.areas.map(function (a) { return { value: a, label: a }; })
+    );
+    var areaSelect = makeSelect(areaOpts, state.filterArea, 'Filter by area');
+    areaSelect.onchange = function () {
+      state.filterArea = areaSelect.value;
+      loadBoard();
+    };
+
+    filters.appendChild(searchInput);
+    filters.appendChild(areaSelect);
+    container.appendChild(filters);
+
+    if (!state.tasks.length) {
+      var empty = el('div', 'empty');
+      empty.appendChild(el('div', '', state.counts.all === 0 ? 'No tasks yet.' : 'No tasks match the current filters.'));
+      if (state.counts.all === 0 && !state.showCreate) {
+        var addFirst = el('button', 'btn btn-primary btn-sm', '+ Create your first task');
+        addFirst.style.marginTop = '10px';
+        addFirst.onclick = function () {
+          state.showCreate = true;
+          render();
+        };
+        empty.appendChild(addFirst);
+      }
+      container.appendChild(empty);
+      return;
+    }
+
+    state.tasks.forEach(function (task) {
+      container.appendChild(renderTaskCard(task));
+    });
+  }
+
+  function renderEditForm(task) {
+    var box = el('form', 'panel-box');
+    box.appendChild(el('h2', '', 'Edit task'));
+
+    var titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.required = true;
+    titleInput.maxLength = 200;
+    titleInput.value = task.title;
+
+    var fTitle = el('div', 'field');
+    fTitle.appendChild(el('label', '', 'Title'));
+    fTitle.appendChild(titleInput);
+    box.appendChild(fTitle);
+
+    var areaSelect = makeSelect(
+      state.areas.map(function (a) { return { value: a, label: a }; }),
+      task.area,
+      'Task area'
+    );
+    var statusSelect = makeSelect(
+      STATUS_ORDER.map(function (s) { return { value: s, label: STATUS_META[s].label }; }),
+      task.status,
+      'Task status'
+    );
+    var row1 = el('div', 'row');
+    var fArea = el('div', 'field');
+    fArea.appendChild(el('label', '', 'Area'));
+    fArea.appendChild(areaSelect);
+    var fStatus = el('div', 'field');
+    fStatus.appendChild(el('label', '', 'Status'));
+    fStatus.appendChild(statusSelect);
+    row1.appendChild(fArea);
+    row1.appendChild(fStatus);
+    box.appendChild(row1);
+
+    var prioritySelect = makeSelect(
+      [
+        { value: '0', label: 'Normal' },
+        { value: '1', label: 'High' },
+        { value: '2', label: 'Urgent' }
+      ],
+      String(task.priority || 0),
+      'Task priority'
+    );
+    var dueInput = document.createElement('input');
+    dueInput.type = 'date';
+    dueInput.value = task.dueDate || '';
+    var row2 = el('div', 'row');
+    var fPriority = el('div', 'field');
+    fPriority.appendChild(el('label', '', 'Priority'));
+    fPriority.appendChild(prioritySelect);
+    var fDue = el('div', 'field');
+    fDue.appendChild(el('label', '', 'Due date'));
+    fDue.appendChild(dueInput);
+    row2.appendChild(fPriority);
+    row2.appendChild(fDue);
+    box.appendChild(row2);
+
+    var descInput = document.createElement('textarea');
+    descInput.value = task.description || '';
+    var fDesc = el('div', 'field');
+    fDesc.appendChild(el('label', '', 'Description'));
+    fDesc.appendChild(descInput);
+    box.appendChild(fDesc);
+
+    var actions = el('div', 'actions');
+    var saveBtn = el('button', 'btn btn-primary', 'Save changes');
+    saveBtn.type = 'submit';
+    var cancelBtn = el('button', 'btn', 'Cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.onclick = function () {
+      state.editingTask = false;
+      render();
+    };
+    actions.appendChild(saveBtn);
+    actions.appendChild(cancelBtn);
+    box.appendChild(actions);
+
+    box.onsubmit = async function (ev) {
+      ev.preventDefault();
+      var title = titleInput.value.trim();
+      if (!title) {
+        titleInput.focus();
+        return;
+      }
+      saveBtn.disabled = true;
+      try {
+        var res = await request('updateTask', {
+          id: task.id,
+          title: title,
+          area: areaSelect.value,
+          status: statusSelect.value,
+          priority: Number(prioritySelect.value),
+          dueDate: dueInput.value,
+          description: descInput.value.trim()
+        });
+        if (!res || !res.ok) {
+          saveBtn.disabled = false;
+          showToast(res?.error || 'Could not update task.');
+          return;
+        }
+        state.editingTask = false;
+        showToast('Task updated.');
+        await loadBoard();
+      } catch (error) {
+        saveBtn.disabled = false;
+        showToast(error?.message || 'Could not update task.');
+      }
+    };
+
+    return box;
+  }
+
+  function renderDetail(container) {
+    var task = state.detail;
+    if (!task) {
+      container.appendChild(el('p', 'muted', 'Task not found.'));
+      return;
+    }
+
+    if (state.editingTask) {
+      container.appendChild(renderEditForm(task));
+    } else {
+      var meta = el('div', 'task-meta');
+      meta.appendChild(el('span', 'pill', task.area, areaColor(task.area)));
+      if (task.priority > 0) {
+        var pMeta = PRIORITY_META[task.priority] || PRIORITY_META[1];
+        meta.appendChild(el('span', 'pill', pMeta.label, pMeta.color));
+      }
+      var due = dueBadge(task);
+      if (due) meta.appendChild(due);
+      meta.appendChild(el('span', '', 'Updated ' + relativeTime(task.updatedAt)));
+      container.appendChild(meta);
+
+      container.appendChild(el('h2', 'detail-title', task.title));
+
+      var statusRow = el('div', 'status-pills');
+      STATUS_ORDER.forEach(function (st) {
+        var info = STATUS_META[st];
+        var btn = el('button', 'status-btn' + (task.status === st ? ' active' : ''), info.label, info.color);
+        btn.setAttribute('aria-pressed', String(task.status === st));
+        btn.onclick = async function () {
+          if (task.status === st) return;
+          btn.disabled = true;
+          try {
+            var res = await request('updateStatus', { id: task.id, status: st });
+            if (!res || !res.ok) {
+              btn.disabled = false;
+              showToast(res?.error || 'Could not update status.');
+              return;
+            }
+            showToast('Status set to ' + info.label + '.');
+            await loadBoard();
+          } catch (error) {
+            btn.disabled = false;
+            showToast(error?.message || 'Could not update status.');
+          }
+        };
+        statusRow.appendChild(btn);
+      });
+      container.appendChild(statusRow);
+
+      if (task.description) {
+        container.appendChild(el('div', 'desc-block', task.description));
+      }
+
+      var actionRow = el('div', 'actions');
+      var editBtn = el('button', 'btn btn-sm', 'Edit');
+      editBtn.onclick = function () {
+        state.editingTask = true;
+        state.confirmDeleteTask = false;
+        render();
+      };
+      actionRow.appendChild(editBtn);
+      actionRow.appendChild(el('span', 'spacer'));
+
+      if (state.confirmDeleteTask) {
+        var confirmBox = el('span', 'inline-confirm');
+        confirmBox.appendChild(el('span', '', 'Delete?'));
+        var yesBtn = el('button', 'btn btn-danger btn-sm', 'Confirm');
+        yesBtn.onclick = async function () {
+          yesBtn.disabled = true;
+          try {
+            var res = await request('delete', { id: task.id });
+            if (!res || !res.ok) {
+              yesBtn.disabled = false;
+              showToast(res?.error || 'Could not delete task.');
+              return;
+            }
+            state.view = 'list';
+            state.selectedId = null;
+            state.detail = null;
+            state.notes = [];
+            state.confirmDeleteTask = false;
+            showToast('Task deleted.');
+            await loadBoard();
+          } catch (error) {
+            yesBtn.disabled = false;
+            showToast(error?.message || 'Could not delete task.');
+          }
+        };
+        var noBtn = el('button', 'btn btn-sm', 'Cancel');
+        noBtn.onclick = function () {
+          state.confirmDeleteTask = false;
+          render();
+        };
+        confirmBox.appendChild(yesBtn);
+        confirmBox.appendChild(noBtn);
+        actionRow.appendChild(confirmBox);
+      } else {
+        var delBtn = el('button', 'btn btn-danger btn-sm', 'Delete');
+        delBtn.onclick = function () {
+          state.confirmDeleteTask = true;
+          render();
+        };
+        actionRow.appendChild(delBtn);
+      }
+      container.appendChild(actionRow);
+    }
+
+    var notesHead = el('div', 'section-head');
+    notesHead.appendChild(el('span', '', 'Notes'));
+    notesHead.appendChild(el('span', 'muted', String(state.notes.length)));
+    container.appendChild(notesHead);
+
+    if (!state.notes.length) {
+      container.appendChild(el('p', 'muted', 'No notes yet for this task.'));
+    } else {
+      state.notes.forEach(function (note) {
+        var card = el('div', 'note-card');
+        var head = el('div', 'note-head');
+        head.appendChild(el('span', '', formatTimestamp(note.createdAt)));
+
+        if (state.confirmDeleteNoteId === note.id) {
+          var confirmNote = el('span', 'inline-confirm');
+          var yesNote = el('button', 'btn btn-danger btn-sm', 'Delete');
+          yesNote.onclick = async function () {
+            yesNote.disabled = true;
+            try {
+              var res = await request('deleteNote', { id: note.id });
+              if (!res || !res.ok) {
+                yesNote.disabled = false;
+                showToast(res?.error || 'Could not delete note.');
+                return;
+              }
+              state.confirmDeleteNoteId = null;
+              showToast('Note deleted.');
+              await loadBoard();
+            } catch (error) {
+              yesNote.disabled = false;
+              showToast(error?.message || 'Could not delete note.');
+            }
+          };
+          var noNote = el('button', 'btn btn-sm', 'Cancel');
+          noNote.onclick = function () {
+            state.confirmDeleteNoteId = null;
+            render();
+          };
+          confirmNote.appendChild(yesNote);
+          confirmNote.appendChild(noNote);
+          head.appendChild(confirmNote);
+        } else {
+          var rmBtn = el('button', 'btn btn-sm', 'Delete');
+          rmBtn.setAttribute('aria-label', 'Delete note');
+          rmBtn.onclick = function () {
+            state.confirmDeleteNoteId = note.id;
+            render();
+          };
+          head.appendChild(rmBtn);
+        }
+
+        card.appendChild(head);
+        card.appendChild(el('div', 'note-body', note.body));
+        container.appendChild(card);
+      });
+    }
+
+    var noteForm = el('form', 'panel-box');
+    noteForm.style.marginTop = '12px';
+    var noteArea = document.createElement('textarea');
+    noteArea.placeholder = 'Add a note... (Ctrl+Enter to save)';
+    noteArea.setAttribute('aria-label', 'Add a note');
+    var fNote = el('div', 'field');
+    fNote.appendChild(noteArea);
+    noteForm.appendChild(fNote);
+
+    var noteActions = el('div', 'actions');
+    var addNoteBtn = el('button', 'btn btn-primary btn-sm', 'Add note');
+    addNoteBtn.type = 'submit';
+    noteActions.appendChild(addNoteBtn);
+    noteForm.appendChild(noteActions);
+
+    async function submitNote() {
+      var body = noteArea.value.trim();
+      if (!body) {
+        noteArea.focus();
+        return;
+      }
+      addNoteBtn.disabled = true;
+      try {
+        var res = await request('addNote', { taskId: task.id, body: body });
+        if (!res || !res.ok) {
+          addNoteBtn.disabled = false;
+          showToast(res?.error || 'Could not add note.');
+          return;
+        }
+        noteArea.value = '';
+        showToast('Note added.');
+        await loadBoard();
+      } catch (error) {
+        addNoteBtn.disabled = false;
+        showToast(error?.message || 'Could not add note.');
+      }
+    }
+
+    noteForm.onsubmit = function (ev) {
+      ev.preventDefault();
+      submitNote();
+    };
+    noteArea.onkeydown = function (ev) {
+      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
+        ev.preventDefault();
+        submitNote();
+      }
+    };
+
+    container.appendChild(noteForm);
+  }
+
+  function render() {
+    var content = $('content');
+    var scrollTop = content.scrollTop;
+    var isDetail = state.view === 'detail' && state.detail;
+
+    $('backBtn').hidden = !isDetail;
+    $('newBtn').hidden = isDetail;
+    $('headerTitle').textContent = isDetail ? 'Task #' + state.detail.id : 'Task Board';
+
+    content.textContent = '';
+
+    if (state.error) {
+      var banner = el('div', 'banner' + (state.sqliteAvailable ? '' : ' error'), state.error);
+      content.appendChild(banner);
+    }
+
+    if (!state.sqliteAvailable) {
+      updateFooter();
+      return;
+    }
+
+    if (isDetail) {
+      renderDetail(content);
+    } else {
+      renderList(content);
+    }
+
+    updateFooter();
+    content.scrollTop = scrollTop;
+  }
+
+  $('backBtn').onclick = function () {
+    state.view = 'list';
+    state.selectedId = null;
+    state.detail = null;
+    state.notes = [];
+    state.editingTask = false;
+    state.confirmDeleteTask = false;
+    state.confirmDeleteNoteId = null;
+    loadBoard();
+  };
+
+  $('newBtn').onclick = function () {
+    state.view = 'list';
+    state.selectedId = null;
+    state.showCreate = !state.showCreate;
+    render();
+  };
+
+  loadBoard();
+})();
+</script>
+</body>
+</html>

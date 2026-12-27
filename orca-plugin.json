@@ -1,0 +1,48 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "tablero",
+  "publisher": "gomez5757",
+  "name": "Task Board",
+  "version": "1.0.0",
+  "description": "Local SQLite task board in Orca's right sidebar with areas, statuses, filtering, and notes per task.",
+  "license": "MIT",
+  "repository": "https://github.com/gomez5757/orca-plugin-tablero",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "tablero",
+        "title": "Task Board",
+        "icon": "layers",
+        "entry": "panel.html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "dbPath",
+        "title": "Database path",
+        "description": "Absolute path to the local SQLite database file (supports ~/ expansion). Leave empty for the automatic per-OS path inside Orca's plugin data folder.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "areas",
+        "title": "Task areas",
+        "description": "Comma-separated list of areas/categories shown when creating and filtering tasks.",
+        "type": "string",
+        "default": "General,Frontend,Backend,Docs,Ops"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    }
+  ]
+}
