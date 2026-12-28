@@ -5,7 +5,7 @@
   "id": "tablero",
   "publisher": "gomez5757",
   "name": "Task Board",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Local SQLite task board in Orca's right sidebar with areas, statuses, filtering, and notes per task.",
   "license": "MIT",
   "repository": "https://github.com/gomez5757/orca-plugin-tablero",

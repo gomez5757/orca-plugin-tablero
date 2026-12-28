@@ -111,7 +111,8 @@ function normalizePriority(value) {
 function normalizeDueDate(value) {
   const text = String(value ?? '').trim()
   if (!text) return ''
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : ''
+  const date = new Date(text + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text ? text : null
 }
 
 function normalizeArea(value, areas) {
@@ -291,33 +292,17 @@ function getCounts(db) {
 let disposables = []
 
 export default async function activate(orca) {
-  let config = normalizeConfig(null)
-
-  async function refreshConfig() {
-    if (!orca.settings?.get) {
-      config = normalizeConfig(null)
-      return config
-    }
+  async function readConfig() {
     try {
       const raw = await orca.settings.get()
-      config = normalizeConfig(raw)
-    } catch {
-      config = normalizeConfig(null)
-    }
-    return config
-  }
-
-  await refreshConfig()
-
-  if (orca.settings?.onDidChange) {
-    const sub = orca.settings.onDidChange(async () => {
-      await refreshConfig()
-    })
-    if (sub && typeof sub.dispose === 'function') disposables.push(sub)
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) return normalizeConfig(raw)
+    } catch { /* Do not switch databases on temporary settings failures. */ }
+    return null
   }
 
   orca.panels.handle('getConfig', async () => {
-    await refreshConfig()
+    const config = await readConfig()
+    if (!config) return { ok: false, error: t('en', 'dbUnavailable') }
     return {
       ok: true,
       dbPath: config.dbPath,
@@ -334,8 +319,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('list', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config) return { ok: false, error: t(locale, 'dbUnavailable') }
     return withDb(config.dbPath, locale, (db) => {
       const statusFilter = String(input?.status ?? 'all').trim().toLowerCase()
       const areaFilter = String(input?.area ?? 'all').trim()
@@ -411,8 +397,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('create', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config || input.dbPath !== config.dbPath) return { ok: false, error: t(locale, 'dbUnavailable') }
     const title = String(input?.title ?? '').trim()
     if (!title) {
       return { ok: false, error: t(locale, 'errTitleRequired') }
@@ -422,6 +409,7 @@ export default async function activate(orca) {
     const status = normalizeStatus(input?.status, 'open')
     const priority = normalizePriority(input?.priority)
     const dueDate = normalizeDueDate(input?.dueDate)
+    if (dueDate === null) return { ok: false, error: t(locale, 'invalidDate') }
 
     return withTransaction(config.dbPath, locale, (db) => {
       const ts = nowSec()
@@ -437,8 +425,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('updateStatus', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config || input.dbPath !== config.dbPath) return { ok: false, error: t(locale, 'dbUnavailable') }
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, error: t(locale, 'errInvalidTaskId') }
@@ -460,8 +449,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('updateTask', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config || input.dbPath !== config.dbPath) return { ok: false, error: t(locale, 'dbUnavailable') }
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, error: t(locale, 'errInvalidTaskId') }
@@ -487,6 +477,7 @@ export default async function activate(orca) {
         input?.priority !== undefined ? normalizePriority(input.priority) : Number(current.priority || 0)
       const dueDate =
         input?.dueDate !== undefined ? normalizeDueDate(input.dueDate) : current.due_date
+      if (dueDate === null) return { ok: false, error: t(locale, 'invalidDate') }
 
       db.prepare(
         'UPDATE tasks SET title = ?, description = ?, area = ?, status = ?, priority = ?, due_date = ?, updated_at = ? WHERE id = ?'
@@ -498,8 +489,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('delete', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config || input.dbPath !== config.dbPath) return { ok: false, error: t(locale, 'dbUnavailable') }
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, error: t(locale, 'errInvalidTaskId') }
@@ -515,8 +507,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('addNote', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config || input.dbPath !== config.dbPath) return { ok: false, error: t(locale, 'dbUnavailable') }
     const taskId = Number(input?.taskId || 0)
     const body = String(input?.body ?? '').trim()
     if (!Number.isInteger(taskId) || taskId <= 0) {
@@ -543,8 +536,9 @@ export default async function activate(orca) {
   })
 
   orca.panels.handle('deleteNote', async (input = {}) => {
-    await refreshConfig()
-    const locale = resolveLocale(config.language, input?.locale)
+    const config = await readConfig()
+    const locale = resolveLocale(config?.language, input?.locale)
+    if (!config || input.dbPath !== config.dbPath) return { ok: false, error: t(locale, 'dbUnavailable') }
     const id = Number(input?.id || 0)
     if (!Number.isInteger(id) || id <= 0) {
       return { ok: false, error: t(locale, 'errInvalidNoteId') }

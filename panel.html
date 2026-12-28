@@ -812,7 +812,7 @@
   }
 
   function request(method, payload) {
-    var data = Object.assign({ locale: state.locale }, payload || {});
+    var data = Object.assign({ locale: state.locale, dbPath: state.dbPath }, payload || {});
     return orca.plugin.request(method, data, { timeoutMs: 15000 });
   }
 
@@ -871,6 +871,13 @@
       }
       state.sqliteAvailable = true;
       state.error = '';
+      if (state.dbPath && state.dbPath !== res.dbPath) {
+        state.selectedId = state.detail = null;
+        state.notes = [];
+        state.view = 'list';
+        state.showCreate = state.editingTask = state.confirmDeleteTask = false;
+        state.confirmDeleteNoteId = null;
+      }
       state.dbPath = res.dbPath || state.dbPath;
       state.areas = Array.isArray(res.areas) && res.areas.length ? res.areas : state.areas;
       state.counts = res.counts || state.counts;
