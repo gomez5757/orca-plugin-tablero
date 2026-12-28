@@ -4,6 +4,10 @@
 
 A lightweight **local SQLite task board** in Orca's right sidebar. Create, edit, filter, and annotate tasks by area and status — completely offline, with no external services or background scripts.
 
+![Keep your tasks next to your agents, stored locally and offline.](assets/cover.png)
+
+**Keep your tasks next to your agents, stored locally and offline.**
+
 ## Preview
 
 ![Task Board for Orca preview](assets/preview.png)
